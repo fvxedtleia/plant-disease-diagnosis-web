@@ -8,6 +8,12 @@
 import os
 
 os.environ.setdefault("NO_BROWSER", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+
+import torch  # noqa: E402
+
+# на бесплатном хостинге всего 0.1–0.5 CPU: один поток работает стабильнее
+torch.set_num_threads(1)
 
 import app as app_module  # noqa: E402
 from src import database as db  # noqa: E402
