@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Диагноз: {{ disease.name_ru }}{% endblock %}
+{% block content %}
+
+<div class="card">
+    <h2><svg class="icon"><use href="#i-scan"/></svg>Результат диагностики</h2>
+
+    {% if verdict and verdict.level != 'ok' %}
+    <div class="flash {% if verdict.level == 'unknown' %}warn{% else %}warn{% endif %}" style="margin:0 0 16px;">
+        <svg class="icon"><use href="#i-alert"/></svg>
+        <div><b>{{ verdict.title }}.</b> {{ verdict.text }}
+        {% if verdict.zoom_note %}<br><b>{{ verdict.zoom_note }}</b>{% endif %}</div>
+    </div>
+    {% endif %}
+
+    {% if verdict and verdict.differential %}
+    <div class="flash warn" style="margin:0 0 16px;">
+        <svg class="icon"><use href="#i-alert"/></svg>
+        <div><b>Похожая болезнь: {{ verdict.differential.other_name }}.</b>
+        {{ verdict.differential.note }}
+        <div class="muted" style="margin-top:6px;">{{ verdict.differential.advice }}
+        Процент на карточке — уверенность сети, а не вероятность болезни.</div></div>
+    </div>
+    {% endif %}
+
+    {% if verdict and verdict.mite %}
+    <div class="flash warn" style="margin:0 0 16px;">
+        <svg class="icon"><use href="#i-alert"/></svg>
+        <div><b>Проверьте также: {{ verdict.mite.name }}.</b>
+        {{ verdict.mite.note }}</div>
+    </div>
+    {% endif %}
+
+    <div class="result-head">
+        <div class="photo-wrap">
+            <img src="/photo/{{ photo_name }}" alt="загруженное фото">
+        </div>
+        <div class="diagnosis">
+            <div class="name">
+                <svg class="icon" style="width:28px;height:28px;color:var(--primary)"><use href="#i-leaf"/></svg>
+                {% if verdict and verdict.level == 'unknown' %}Модель не определила болезнь
+                {% elif verdict and verdict.level != 'ok' %}Вероятно: {{ disease.name_ru }}
+                {% else %}{{ disease.name_ru }}{% endif %}
+                {% if verdict and verdict.level != 'ok' %}
+                <span class="badge red" style="font-size:11px;vertical-align:middle;">не подтверждён</span>
+                {% endif %}
+            </div>
+            <div class="type">{{ disease.disease_type }}</div>
+            <div class="conf-bar"><div style="width: {{ (confidence*100)|round|int }}%;{% if low_conf %}background: linear-gradient(90deg, #ffb74d, #e65100);{% endif %}"></div></div>
+            <b style="font-size:14px;">Уверенность модели: {{ (confidence*100)|round|int }}%</b>
+            <div class="muted" style="font-size:12px; margin-top:8px;">
+                Топ-5 гипотез модели — среднее по 5 версиям кадра.
+                Показаны 5 классов из 10, поэтому сумма меньше 100%:
+            </div>
+            <div class="top3">
+                {% for name, conf in top5 %}
+                <span class="chip{% if loop.first %} first{% endif %}">
+                    {% if loop.first %}<svg class="icon" style="width:13px;height:13px"><use href="#i-check"/></svg>{% endif %}
+                    {{ name }} — {{ (conf*100)|round|int }}%
+                </span>
+                {% endfor %}
+            </div>
+
+            <div class="muted" style="font-size:12px; margin-top:12px;">
+                <b>Проверка устойчивости</b> — тот же лист в 5 версиях
+                (отражение, светлее/темнее, крупный план):
+            </div>
+            <div class="top3">
+                {% for v in tta %}
+                <span class="chip{% if loop.first %} first{% endif %}"
+                      {% if v.label != main_label %}style="background:#fff3e0;border-color:#e65100"{% endif %}>
+                    {{ v.title }}: {{ v.name }} — {{ (v.conf*100)|round|int }}%
+                </span>
+                {% endfor %}
+            </div>
+            <div class="muted" style="font-size:12px; margin-top:6px;">
+                Совпало с основным диагнозом: <b>{{ tta_agree }} из 5</b>.
+                {% if tta_agree == 5 %}Ответ стабилен.
+                {% else %}При изменении кадра ответ меняется — это признак неуверенности.{% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% if verdict and verdict.level == 'unknown' %}
+    <p class="muted" style="margin:18px 0 0; font-size:13px;">
+        Ниже — справочная карточка предполагаемой болезни. Она полезна только
+        если диагноз подтвердится; при сомнении сначала переснимите лист.
+    </p>
+    {% endif %}
+
+    <div class="fields">
+        <div class="field">
+            <b><svg class="icon"><use href="#i-clock"/></svg>Отсрочка сбора урожая</b>
+            <span class="big">{{ disease.harvest_delay_days_min }}–{{ disease.harvest_delay_days_max }} дней</span>
+        </div>
+        <div class="field">
+            <b><svg class="icon"><use href="#i-chart-down"/></svg>Потери урожая</b>
+            {{ disease.yield_impact }}
+        </div>
+        <div class="field">
+            <b><svg class="icon"><use href="#i-flavor"/></svg>Вкусовые качества плодов</b>
+            {{ disease.taste_impact }}
+        </div>
+        <div class="field">
+            <b><svg class="icon"><use href="#i-plate"/></svg>Съедобность плодов</b>
+            {{ disease.fruit_edibility }}
+        </div>
+        <div class="field {% if 'не лечить' in disease.worth_treating %}bad{% endif %}">
+            <b><svg class="icon"><use href="#i-wrench"/></svg>Стоит ли возиться с растением</b>
+            {% if 'не лечить' in disease.worth_treating %}
+            <span class="badge red"><svg class="icon" style="width:14px;height:14px"><use href="#i-alert"/></svg>{{ disease.worth_treating }}</span>
+            {% else %}
+            <span class="badge green"><svg class="icon" style="width:14px;height:14px"><use href="#i-check"/></svg>{{ disease.worth_treating }}</span>
+            {% endif %}
+        </div>
+        <div class="field">
+            <b><svg class="icon"><use href="#i-bulb"/></svg>Что делать</b>
+            {{ disease.treatment_advice }}
+        </div>
+        <div class="field" style="grid-column: 1 / -1;">
+            <b><svg class="icon"><use href="#i-info"/></svg>Примечание</b>
+            {{ disease.notes }}
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h2><svg class="icon"><use href="#i-journal"/></svg>Записать обработку в журнал</h2>
+    <form class="inline" action="/treatment/add" method="post">
+        <input type="hidden" name="disease_label" value="{{ disease.label }}">
+        <input type="hidden" name="photo_name" value="{{ photo_name }}">
+        <div class="row">
+            <div>
+                <label>Дата обработки</label>
+                <input type="date" name="treated_at" value="{{ today }}">
+            </div>
+            <div>
+                <label>Препарат / мера</label>
+                <input type="text" name="drug" placeholder="например, хлорокись меди" required>
+            </div>
+            <div style="flex:2;">
+                <label>Результат / заметки</label>
+                <input type="text" name="result_text" placeholder="например, пятна перестали расти">
+            </div>
+        </div>
+        <button class="btn" type="submit"><svg class="icon"><use href="#i-journal"/></svg>Записать обработку</button>
+        <a class="btn secondary" style="text-decoration:none;" href="/">Отмена</a>
+    </form>
+</div>
+
+<div class="card">
+    <h2><svg class="icon"><use href="#i-info"/></svg>Диагноз неверный?</h2>
+    <p class="muted" style="margin-top:0;">
+        Если вы уверены в другом диагнозе, укажите его — случай сохранится
+        как размеченный полевой пример. Такие исправления нужны, чтобы
+        дообучить модель на реальных фото (особенно на редких классах
+        вроде паутинного клеща). Модель от этого сразу не изменится.
+    </p>
+    <details>
+        <summary style="cursor:pointer; color:var(--primary-dark); font-weight:600;">
+            Указать правильный диагноз
+        </summary>
+        <form class="inline" action="/correction/add" method="post" style="margin-top:14px;">
+            <input type="hidden" name="photo_name" value="{{ photo_name }}">
+            <input type="hidden" name="predicted_label" value="{{ disease.label }}">
+            <div class="row">
+                <div>
+                    <label>Правильный диагноз</label>
+                    <select name="corrected_label" required>
+                        <option value="">— выберите —</option>
+                        {% for d in diseases %}
+                        <option value="{{ d.label }}">{{ d.name_ru }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div style="flex:2;">
+                    <label>Что видно на фото</label>
+                    <input type="text" name="note"
+                           placeholder="например, паутинка и мелкие светлые точки на нижней стороне листа">
+                </div>
+            </div>
+            <button class="btn secondary" type="submit">Сохранить исправление</button>
+        </form>
+    </details>
+</div>
+
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Аналитика по теплицам{% endblock %}
+{% block content %}
+
+<div class="card">
+    <h2><svg class="icon"><use href="#i-chart-down"/></svg>Аналитика по теплицам</h2>
+    <p class="muted" style="margin-top:0;">
+        Как быстро болезнь переходит на соседние растения: эпидемическая кривая,
+        скорость роста, время удвоения и скорость фронта заражения.
+    </p>
+
+    {% if demo %}
+    <div class="flash warn">
+        <svg class="icon"><use href="#i-info"/></svg>
+        <div><b>Демонстрационные данные.</b> Сценарий сгенерирован симулятором
+        (<code>make_greenhouse_demo.py</code>): две одинаковые теплицы 8×20 растений,
+        в одной — обработки по протоколу, в другой — контроль. Для реального
+        хозяйства диагнозы вносятся вручную и данные становятся настоящими.</div>
+    </div>
+    {% endif %}
+
+    {% if not cards %}
+    <p class="muted">Теплиц пока нет. Запустите <code>python make_greenhouse_demo.py</code>,
+       чтобы создать демонстрационный сценарий.</p>
+    {% else %}
+
+    <div class="gh-grid">
+        {% for c in cards %}
+        <div class="gh-card">
+            <h3>{{ c.name }}</h3>
+            <div class="muted" style="font-size:12px;">
+                {{ c.rows }} рядов × {{ c.plants_per_row }} растений = {{ c.total }} шт.
+                {% if c.area_m2 %} · {{ c.area_m2 }} м²{% endif %}
+                {% if c.last_case %} · последний случай {{ c.last_case }}{% endif %}
+            </div>
+
+            <div class="kpi">
+                <div><b>{{ c.infected }}/{{ c.total }}</b><span>заражено ({{ (c.incidence*100)|round|int }}%)</span></div>
+                <div><b>{{ (c.doubling|round(1)) if c.doubling else '—' }}</b><span>дней до удвоения</span></div>
+                <div><b>{{ (c.r0|round(2)) if c.r0 else '—' }}</b><span>R₀ (оценка)</span></div>
+                <div><b>{{ (c.speed.median|round(2)) if c.speed.median else '—' }}</b><span>м/день — фронт</span></div>
+            </div>
+
+            <svg class="chart" viewBox="0 0 {{ c.chart.width }} {{ c.chart.height }}">
+                <line x1="{{ c.chart.pad }}" y1="{{ c.chart.y_base }}"
+                      x2="{{ c.chart.x_end }}" y2="{{ c.chart.y_base }}" stroke="#b0bec5"/>
+                <line x1="{{ c.chart.pad }}" y1="{{ c.chart.y_top }}"
+                      x2="{{ c.chart.pad }}" y2="{{ c.chart.y_base }}" stroke="#b0bec5"/>
+                <polyline points="{{ c.chart.points }}" fill="none"
+                          stroke="#2e7d32" stroke-width="2.5" stroke-linejoin="round"/>
+                <text x="{{ c.chart.pad }}" y="{{ c.chart.y_base + 16 }}"
+                      font-size="11" fill="#607d8b">день 0</text>
+                <text x="{{ c.chart.x_end }}" y="{{ c.chart.y_base + 16 }}"
+                      text-anchor="end" font-size="11" fill="#607d8b">день {{ c.chart.max_day }}</text>
+                <text x="{{ c.chart.pad + 6 }}" y="{{ c.chart.y_top + 4 }}"
+                      font-size="11" fill="#607d8b">всего {{ c.total }} растений</text>
+            </svg>
+
+            <div class="muted" style="font-size:12px; margin-top:6px;">
+                {% if c.r is not none %}
+                скорость роста r = {{ c.r|round(3) }}/день (R² = {{ c.r2|round(2) }})
+                {% else %}недостаточно данных для оценки скорости роста{% endif %}
+            </div>
+
+            <div class="grid-wrap" title="карта теплицы: цвет — день заражения">
+                {% for row in c.grid %}
+                <div class="gh-row">
+                    {% for day in row %}
+                    <span class="plant" style="background: {{ day_color(day, c.max_day) }}"
+                          title="ряд {{ loop.index }}{% if day is not none %}: заражено на день {{ day }}{% else %}: здорово{% endif %}"></span>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+            <div class="legend">
+                <span class="plant" style="background:#e8f5e9"></span> здорово
+                <span class="plant" style="background:#ff9800"></span> рано
+                <span class="plant" style="background:#b71c1c"></span> поздно
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if comparison %}
+    <div class="cmp">
+        <b>Сравнение:</b>
+        «{{ comparison.a.name }}» — заражено {{ (comparison.a.incidence*100)|round|int }}%,
+        «{{ comparison.b.name }}» — {{ (comparison.b.incidence*100)|round|int }}%.
+        {% if comparison.doubling_ratio %}
+        Время удвоения числа больных: <b>{{ comparison.a.doubling|round(1) }} против
+        {{ comparison.b.doubling|round(1) }} дней</b> — при обработках вспышка растёт
+        в {{ comparison.doubling_ratio|round(1) }} раза медленнее.
+        {% endif %}
+        {% if comparison.speed_ratio %}
+        Фронт заражения: <b>{{ comparison.a.speed.median|round(2) }} против
+        {{ comparison.b.speed.median|round(2) }} м/день</b>.
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <h3 style="margin-top:22px;">Как это считается</h3>
+    <ul class="muted" style="font-size:13px; line-height:1.65;">
+        <li><b>Эпидемическая кривая</b> — сколько растений заражено к каждому дню.</li>
+        <li><b>Скорость роста r</b> — наклон логистической модели: после линеаризации
+            logit(I) = ln(I/(1−I)) растёт линейно; r — это наклон.</li>
+        <li><b>Время удвоения</b> = ln 2 / r: через сколько дней больных станет вдвое больше.</li>
+        <li><b>Скорость фронта</b> — для каждого нового случая берётся расстояние до
+            ближайшего ранее заражённого растения и делится на прошедшие дни; в таблице —
+            медиана (устойчива к случайным заносам с другого конца теплицы).</li>
+        <li><b>R₀</b> ≈ 1 + r·T, где T — заразный период (по умолчанию 14 дней для фитофтороза).</li>
+    </ul>
+    <p class="muted" style="font-size:12px;">
+        Данные о заражениях хранятся в таблицах <code>greenhouses</code> и
+        <code>infections</code> базы <code>data/app.db</code>. Диагнозы, поставленные
+        в приложении, можно привязывать к теплице, ряду и растению — тогда аналитика
+        считается по реальным наблюдениям.
+    </p>
+
+    {% endif %}
+</div>
+
+{% endblock %}

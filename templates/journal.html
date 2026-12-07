@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Журнал обработок{% endblock %}
+{% block content %}
+
+<div class="card">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <h2 style="margin:0;"><svg class="icon"><use href="#i-journal"/></svg>Журнал обработок</h2>
+        <div class="chips" style="margin:0;">
+            <a class="chip" href="/"><svg class="icon"><use href="#i-scan"/></svg>Поставить диагноз по фото</a>
+            <a class="chip" href="/report"><svg class="icon"><use href="#i-report"/></svg>Отчёт по обработкам</a>
+        </div>
+    </div>
+    <p class="muted" style="margin-top:8px;">
+        Все записи о лечении растений: дата, болезнь, препарат и результат.
+        Запись добавляется из карточки диагноза после загрузки фото.
+        Всего записей: <b>{{ stats.treatments }}</b>.
+    </p>
+
+    {% if treatments %}
+    <table>
+        <thead>
+        <tr><th><svg class="icon" style="width:15px;height:15px"><use href="#i-calendar"/></svg> Дата</th>
+            <th>Болезнь</th><th>Препарат / мера</th><th>Результат</th><th>Фото</th></tr>
+        </thead>
+        <tbody>
+        {% for t in treatments %}
+        <tr>
+            <td>{{ t.treated_at }}</td>
+            <td>{{ t.name_ru or t.disease_label }}</td>
+            <td>{{ t.drug or '—' }}</td>
+            <td>{{ t.result_text or '—' }}</td>
+            <td>{% if t.photo_path %}<a href="{{ t.photo_path }}" target="_blank" title="смотреть фото">
+                <svg class="icon" style="width:17px;height:17px;color:var(--primary)"><use href="#i-photo"/></svg></a>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <p class="muted" style="margin-top:10px;">
+        Показаны последние {{ treatments|length }} записей.
+        Нужен фильтр по датам и сводка — в <a href="/report">отчёте по обработкам</a>.
+    </p>
+    {% else %}
+    <p class="muted" style="margin-top:18px;">
+        Журнал пуст. <a href="/">Поставьте диагноз по фото</a> и нажмите
+        «Записать обработку» в карточке болезни — запись появится здесь.
+    </p>
+    {% endif %}
+</div>
+
+{% endblock %}

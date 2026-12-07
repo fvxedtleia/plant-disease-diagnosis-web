@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Отчёт по обработкам{% endblock %}
+{% block content %}
+
+<div class="card">
+    <h2><svg class="icon"><use href="#i-report"/></svg>Отчёт по обработкам за период</h2>
+    <form class="inline" action="/report" method="get">
+        <div class="row">
+            <div>
+                <label>С даты</label>
+                <input type="date" name="from" value="{{ date_from or '' }}">
+            </div>
+            <div>
+                <label>По дату</label>
+                <input type="date" name="to" value="{{ date_to or '' }}">
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+                <button class="btn" type="submit"><svg class="icon"><use href="#i-report"/></svg>Показать</button>
+            </div>
+        </div>
+    </form>
+
+    {% if stats %}
+    {% set max_cnt = stats | map(attribute='cnt') | max %}
+
+    <h3>Обработки по болезням{% if date_from or date_to %} (за выбранный период){% endif %}</h3>
+    {% for s in stats %}
+    <div class="bar-row">
+        <div>{{ s.name_ru or s.disease_label }}</div>
+        <div class="bar"><div style="width: {{ (s.cnt / max_cnt * 100)|round(1) }}%"></div></div>
+        <div class="num">{{ s.cnt }}</div>
+    </div>
+    {% endfor %}
+    <p class="muted" style="margin-bottom:6px;">Итого обработок: <b>{{ stats | map(attribute='cnt') | sum }}</b></p>
+
+    <h3>Все записи за период</h3>
+    <table>
+        <thead>
+        <tr><th>Дата</th><th>Болезнь</th><th>Препарат / мера</th><th>Результат</th></tr>
+        </thead>
+        <tbody>
+        {% for t in treatments %}
+        <tr>
+            <td>{{ t.treated_at }}</td>
+            <td>{{ t.name_ru or t.disease_label }}</td>
+            <td>{{ t.drug or '—' }}</td>
+            <td>{{ t.result_text or '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">За выбранный период обработок нет.
+       {% if not date_from and not date_to %}Журнал пуст — поставьте диагноз и запишите первую обработку.{% endif %}</p>
+    {% endif %}
+</div>
+
+<div style="text-align:center;">
+    <button class="btn secondary" onclick="window.print()">
+        <svg class="icon"><use href="#i-report"/></svg>Распечатать отчёт
+    </button>
+</div>
+
+{% endblock %}

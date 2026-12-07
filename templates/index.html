@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Диагностика болезней томата — главная{% endblock %}
+{% block content %}
+
+<div class="stats">
+    <div class="stat">
+        <svg class="icon"><use href="#i-leaf"/></svg>
+        <div><b>{{ stats.diseases }}</b><span>болезней в справочнике</span></div>
+    </div>
+    <div class="stat">
+        <svg class="icon"><use href="#i-scan"/></svg>
+        <div><b>{{ stats.diagnoses }}</b><span>поставлено диагнозов</span></div>
+    </div>
+    <div class="stat">
+        <svg class="icon"><use href="#i-journal"/></svg>
+        <div><b>{{ stats.treatments }}</b><span>записей в журнале обработок</span></div>
+    </div>
+    {% if minfo %}
+    <div class="stat">
+        <svg class="icon"><use href="#i-report"/></svg>
+        <div><b>{{ (minfo.accuracy * 100)|round(1) }}%</b><span>точность модели · {{ minfo.config }}</span></div>
+    </div>
+    {% endif %}
+</div>
+
+<div class="card" id="diagnose">
+    <h2><svg class="icon"><use href="#i-upload"/></svg>Поставить диагноз по фотографии</h2>
+    {% if model_ready %}
+    <form action="/predict" method="post" enctype="multipart/form-data">
+        <label class="dropzone" id="dropzone">
+            <input type="file" name="photo" accept="image/*" required id="file-input" style="display:none">
+            <svg class="icon"><use href="#i-upload"/></svg>
+            <p><b>Перетащите фото листа томата сюда</b> или кликните для выбора</p>
+            <p class="hint" id="drop-hint">JPG или PNG · модель различает 10 классов: 9 болезней + здоровое растение</p>
+            <img class="preview" id="preview" style="display:none" alt="предпросмотр">
+        </label>
+        <p style="text-align:center; margin-top:16px;">
+            <button class="btn" type="submit">
+                <svg class="icon"><use href="#i-scan"/></svg>Поставить диагноз
+            </button>
+        </p>
+    </form>
+    <script>
+        (function () {
+            var zone = document.getElementById('dropzone');
+            var input = document.getElementById('file-input');
+            var preview = document.getElementById('preview');
+            var hint = document.getElementById('drop-hint');
+            function show(file) {
+                if (!file || !file.type.startsWith('image/')) return;
+                preview.src = URL.createObjectURL(file);
+                preview.style.display = 'block';
+                hint.style.display = 'none';
+            }
+            zone.addEventListener('dragover', function (e) { e.preventDefault(); zone.classList.add('drag'); });
+            zone.addEventListener('dragleave', function () { zone.classList.remove('drag'); });
+            zone.addEventListener('drop', function (e) {
+                e.preventDefault(); zone.classList.remove('drag');
+                if (e.dataTransfer.files.length) {
+                    input.files = e.dataTransfer.files;
+                    show(e.dataTransfer.files[0]);
+                }
+            });
+            input.addEventListener('change', function () { show(input.files[0]); });
+        })();
+    </script>
+    {% else %}
+    <div class="flash warn"><svg class="icon"><use href="#i-alert"/></svg>Модель ещё не обучена. Запустите
+        <code>python run_quick_demo.py</code> — после этого здесь появится распознавание.</div>
+    {% endif %}
+</div>
+
+{% if recent %}
+<div class="card">
+    <h2><svg class="icon"><use href="#i-scan"/></svg>Последние диагнозы</h2>
+    <div class="chips">
+        {% for r in recent %}
+        <span class="chip">
+            <svg class="icon"><use href="#i-leaf"/></svg>
+            <b>{{ r.name_ru or r.disease_label }}</b>
+            <span class="muted">{{ (r.confidence * 100)|round|int }}% · {{ r.created_at[:16] }}</span>
+        </span>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,9 @@
+{
+  "accuracy": 0.933920704845815,
+  "precision": 0.9352579833063557,
+  "recall": 0.933920704845815,
+  "f1": 0.9338544874430817,
+  "params": 1528106,
+  "train_time_sec": null,
+  "config": "PlantVillage test; на полевых фото — 45,3%"
+}

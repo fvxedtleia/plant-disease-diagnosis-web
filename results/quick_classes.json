@@ -1,0 +1,19 @@
+{
+  "arch": "mobilenet_v3_small",
+  "label_to_idx": {
+    "Tomato / Bacterial spot": 0,
+    "Tomato / Early blight": 1,
+    "Tomato / Late blight": 2,
+    "Tomato / Leaf Mold": 3,
+    "Tomato / Septoria leaf spot": 4,
+    "Tomato / Spider mites Two-spotted spider mite": 5,
+    "Tomato / Target Spot": 6,
+    "Tomato / Tomato Yellow Leaf Curl Virus": 7,
+    "Tomato / Tomato mosaic virus": 8,
+    "Tomato / healthy": 9
+  },
+  "img_size": 224,
+  "channels": [],
+  "stage": "full",
+  "params": 1528106
+}
