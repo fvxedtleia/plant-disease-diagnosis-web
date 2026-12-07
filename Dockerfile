@@ -5,7 +5,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     NO_BROWSER=1 \
     PORT=7860 \
-    MPLCONFIGDIR=/tmp/mpl
+    MPLCONFIGDIR=/tmp/mpl \
+    OMP_NUM_THREADS=1 \
+    MALLOC_ARENA_MAX=2
 
 # системные библиотеки для torch / Pillow
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -33,4 +35,4 @@ USER 1000
 
 EXPOSE 7860
 
-CMD ["waitress-serve", "--listen=0.0.0.0:7860", "--threads=4", "wsgi:application"]
+CMD ["sh", "-c", "waitress-serve --listen=0.0.0.0:${PORT:-7860} --threads=4 wsgi:application"]

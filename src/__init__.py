@@ -1,38 +1,42 @@
 # -*- coding: utf-8 -*-
-"""Пакет с переиспользуемым кодом проекта.
+"""Пакет ``src`` — код проекта.
 
-Содержит модули:
-- config   — настройки эксперимента и воспроизводимость;
-- data     — загрузка/предобработка датасета PlantVillage, даталоадеры;
-- model    — архитектура baseline-сети;
-- train    — обучение и запуск экспериментов;
-- evaluate — метрики и визуализация;
-- diseases — справочник болезней: карточка по метке класса модели.
-
-Код используется и в ноутбуке (этап 2), и в будущем Flask-приложении.
+Импорты намеренно сделаны ленивыми: веб-приложению нужны только
+``src.database``, ``src.model`` и ``src.analytics``, а тяжёлые
+``pandas``/``sklearn``/``train`` подтягиваются лишь при явном обращении
+к соответствующим именам (например, в ноутбуках и скриптах обучения).
+Так приложение на хостинге стартует быстрее и ест меньше памяти.
 """
 
-from .config import Config, set_seed, get_device
-from .data import (
-    find_tomato_class_dirs,
-    pretty_label,
-    build_dataframe,
-    get_transforms,
-    TomatoDataset,
-    split_dataframe,
-    make_dataloaders,
-)
-from .model import BaselineCNN, count_params
-from .train import run_epoch, train_baseline, run_experiment
-from .evaluate import predict, compute_metrics, plot_confusion_matrix
-from .diseases import load_cards, get_disease_card, harvest_delay_days, format_card
+import importlib
 
-__all__ = [
-    "Config", "set_seed", "get_device",
-    "find_tomato_class_dirs", "pretty_label", "build_dataframe",
-    "get_transforms", "TomatoDataset", "split_dataframe", "make_dataloaders",
-    "BaselineCNN", "count_params",
-    "run_epoch", "train_baseline", "run_experiment",
-    "predict", "compute_metrics", "plot_confusion_matrix",
-    "load_cards", "get_disease_card", "harvest_delay_days", "format_card",
-]
+_LAZY = {
+    # config
+    "Config": "config", "set_seed": "config", "get_device": "config",
+    # data
+    "find_tomato_class_dirs": "data", "pretty_label": "data",
+    "build_dataframe": "data", "get_transforms": "data",
+    "TomatoDataset": "data", "split_dataframe": "data", "make_dataloaders": "data",
+    # model
+    "BaselineCNN": "model", "count_params": "model",
+    # train
+    "run_epoch": "train", "train_baseline": "train", "run_experiment": "train",
+    # evaluate
+    "predict": "evaluate", "compute_metrics": "evaluate",
+    "plot_confusion_matrix": "evaluate",
+    # diseases
+    "load_cards": "diseases", "get_disease_card": "diseases",
+    "harvest_delay_days": "diseases", "format_card": "diseases",
+}
+
+__all__ = list(_LAZY)
+
+
+def __getattr__(name):
+    module = _LAZY.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod = importlib.import_module(f".{module}", __name__)
+    value = getattr(mod, name)
+    globals()[name] = value
+    return value
