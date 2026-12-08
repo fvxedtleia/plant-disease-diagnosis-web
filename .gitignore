@@ -1,5 +1,3 @@
 __pycache__/
 *.py[cod]
 data/app.db
-uploads/*
-!uploads/.gitkeep
