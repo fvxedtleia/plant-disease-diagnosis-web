@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Веб-приложение: фото -> диагноз нейросети -> карточка болезни -> журнал обработок -> отчёт.
 
 Запуск (после обучения модели run_quick_demo.py / run_medium_demo.py):
@@ -46,6 +46,27 @@ MODEL_PATH = os.path.join(PROJECT_ROOT, "results", "quick_model.pth")
 META_PATH = os.path.join(PROJECT_ROOT, "results", "quick_classes.json")
 UPLOAD_DIR = os.path.join(PROJECT_ROOT, "uploads")
 ALLOWED_EXT = {".jpg", ".jpeg", ".png"}
+
+# Максимальная сторона кадра при обработке. Модель всё равно работает
+# с 224×224, а фото с телефона 4000×3000 занимает в памяти ~36 МБ
+# (и в 5 версиях кадра — в разы больше), что роняет сервер с 512 МБ.
+MAX_SIDE = 1024
+
+# Те же нормировки, что в src/data.py (ImageNet). Держим их локально,
+# чтобы веб-приложению не тянуть pandas/sklearn только ради трансформаций:
+# на хостинге с 512 МБ это экономит ~170 МБ памяти.
+IMAGENET_MEAN = [0.485, 0.456, 0.406]
+IMAGENET_STD = [0.229, 0.224, 0.225]
+
+
+def _eval_transforms(img_size):
+    """Приведение кадра к входу модели (аналог src.data.get_transforms)."""
+    from torchvision import transforms as T
+    return T.Compose([
+        T.Resize((img_size, img_size)),
+        T.ToTensor(),
+        T.Normalize(IMAGENET_MEAN, IMAGENET_STD),
+    ])
 
 jinja = Environment(loader=FileSystemLoader(os.path.join(PROJECT_ROOT, "templates")),
                      autoescape=True)
@@ -120,9 +141,8 @@ def _photo_variants(img):
     """5 версий кадра: оригинал, отражение, светлее, темнее, крупный план."""
     import torchvision.transforms as T
     from PIL import Image
-    from src.data import IMAGENET_MEAN, IMAGENET_STD, get_transforms
 
-    _, eval_tfms = get_transforms(_img_size)
+    eval_tfms = _eval_transforms(_img_size)
     norm = T.Normalize(IMAGENET_MEAN, IMAGENET_STD)
     big = int(_img_size * 1.25)
     return [
@@ -154,11 +174,22 @@ def analyze_photo(path):
     """
     import torch
     from PIL import Image
-    from src.data import get_transforms
 
     load_model()
-    _, eval_tfms = get_transforms(_img_size)
-    img = Image.open(path).convert("RGB")
+    eval_tfms = _eval_transforms(_img_size)
+
+    # Уменьшаем кадр ещё на этапе декодирования JPEG: draft + load
+    # читают его сразу в масштабе 1/2–1/8, поэтому фото 6000×4000 не
+    # съедает сотни МБ и не роняет сервер с 512 МБ памяти.
+    img = Image.open(path)
+    try:
+        img.draft("RGB", (MAX_SIDE, MAX_SIDE))
+    except Exception:
+        pass
+    img.load()
+    if max(img.size) > MAX_SIDE:
+        img.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
+    img = img.convert("RGB")
 
     rows = []
     total = None
@@ -436,7 +467,29 @@ def view_predict(request):
     safe = secure_filename(f.filename) or "photo.jpg"
     photo_name = f"{date.today().isoformat().replace('-', '')}_{safe}"
     save_path = os.path.join(UPLOAD_DIR, photo_name)
-    f.save(save_path)
+
+    # Уменьшаем кадр уже при сохранении: хранить и декодировать
+    # оригинал 6000×4000 на бесплатном сервере (512 МБ) нельзя.
+    saved = False
+    try:
+        from PIL import Image
+        f.stream.seek(0)
+        with Image.open(f.stream) as im:
+            try:
+                im.draft("RGB", (MAX_SIDE, MAX_SIDE))
+            except Exception:
+                pass
+            im.load()
+            if max(im.size) > MAX_SIDE:
+                im.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
+            im = im.convert("RGB")
+            im.save(save_path, quality=90)
+            saved = True
+    except Exception:
+        saved = False
+    if not saved:
+        f.stream.seek(0)
+        f.save(save_path)
 
     try:
         top5, tta, tta_agree, tta_alt = analyze_photo(save_path)
